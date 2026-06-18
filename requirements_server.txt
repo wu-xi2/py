@@ -1,0 +1,4 @@
+# 服务器端额外依赖（在已有 requirements.txt 基础上增加）
+Flask>=3.0.0
+pyserial>=3.5
+requests>=2.31.0

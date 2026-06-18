@@ -1,0 +1,36 @@
+# 本项目只传 Python 人脸识别系统，不要其他杂项
+
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
+
+# 运行时生成
+face_db.json
+_docx_content.txt
+*_test.txt
+*_temp*
+test_*.py
+
+# Word 文档（与项目无关）
+*.docx
+~$*.docx
+实习_report*/
+实习报告_unpacked/
+
+# C 代码 / 单片机（不传）
+51单片机程序/
+*.c
+
+# 环境 / IDE
+.claude/
+.venv/
+venv/
+env/
+
+# 杂项
+python*
+start.bat
+*.md
+!学习指南.md
+!README.md

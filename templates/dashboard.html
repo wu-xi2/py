@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>人脸识别服务器 · 仪表盘</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, "Microsoft YaHei", sans-serif;
+            background: #0f172a; color: #e2e8f0;
+            min-height: 100vh; padding: 24px;
+        }
+        .container { max-width: 1100px; margin: 0 auto; }
+
+        /* 头部 */
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 28px; padding-bottom: 16px;
+            border-bottom: 1px solid #1e293b;
+        }
+        header h1 { font-size: 24px; font-weight: 700; }
+        header h1 span { color: #38bdf8; }
+        .status-badge {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 6px 14px; border-radius: 20px;
+            font-size: 13px; font-weight: 600;
+        }
+        .status-badge.online { background: #065f46; color: #6ee7b7; }
+        .status-badge.offline { background: #7f1d1d; color: #fca5a5; }
+
+        /* 卡片网格 */
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+        .card {
+            background: #1e293b; border-radius: 12px; padding: 20px;
+            border: 1px solid #334155;
+        }
+        .card h3 { font-size: 13px; color: #94a3b8; text-transform: uppercase;
+                    letter-spacing: 0.5px; margin-bottom: 10px; }
+        .card .value { font-size: 28px; font-weight: 700; }
+        .card .sub { font-size: 13px; color: #94a3b8; margin-top: 4px; }
+        .card.full { grid-column: 1 / -1; }
+
+        /* 最近识别 */
+        .result-box {
+            text-align: center; padding: 20px 0;
+        }
+        .result-box .name {
+            font-size: 42px; font-weight: 800;
+            transition: all 0.3s;
+        }
+        .result-box .name.known { color: #4ade80; }
+        .result-box .name.unknown { color: #f87171; }
+        .result-box .name.empty { color: #94a3b8; }
+        .result-box .score { font-size: 18px; color: #94a3b8; margin-top: 4px; }
+        .result-box .command {
+            margin-top: 8px; font-family: monospace; font-size: 14px;
+            background: #0f172a; padding: 6px 14px; border-radius: 6px;
+            display: inline-block; color: #38bdf8;
+        }
+        .result-box .timestamp { font-size: 12px; color: #64748b; margin-top: 8px; }
+
+        /* 历史表格 */
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        thead th {
+            text-align: left; padding: 8px 12px;
+            color: #94a3b8; font-weight: 600;
+            border-bottom: 1px solid #334155;
+        }
+        tbody td { padding: 8px 12px; border-bottom: 1px solid #1e293b; }
+        .tag {
+            display: inline-block; padding: 2px 10px; border-radius: 10px;
+            font-size: 12px; font-weight: 600;
+        }
+        .tag.ok { background: #065f46; color: #6ee7b7; }
+        .tag.unknown { background: #7f1d1d; color: #fca5a5; }
+        .tag.noface { background: #1e293b; color: #64748b; }
+        .text-mono { font-family: monospace; font-size: 13px; color: #38bdf8; }
+
+        /* 状态行 */
+        .status-row {
+            display: flex; gap: 24px; flex-wrap: wrap;
+            font-size: 13px; color: #94a3b8;
+        }
+        .status-row .label { color: #64748b; }
+        .status-row .val { color: #e2e8f0; font-weight: 500; }
+
+        /* 加载动画 */
+        .loading { text-align: center; padding: 40px; color: #64748b; }
+        .loading::after { content: "●"; animation: pulse 1s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔍 <span>FaceRec</span> 服务器</h1>
+            <div>
+                <span id="serverBadge" class="status-badge">◉ 加载中...</span>
+            </div>
+        </header>
+
+        <!-- 状态卡片 -->
+        <div class="grid" id="statusGrid">
+            <div class="card">
+                <h3>串口状态</h3>
+                <div class="value" id="serialStatus">—</div>
+                <div class="sub" id="serialInfo"></div>
+            </div>
+            <div class="card">
+                <h3>已注册人数</h3>
+                <div class="value" id="personCount">0</div>
+                <div class="sub" id="personList"></div>
+            </div>
+        </div>
+
+        <!-- 最近识别结果 -->
+        <div class="card full">
+            <h3>最近识别结果</h3>
+            <div class="result-box" id="lastResult">
+                <div class="name empty">等待识别...</div>
+                <div class="score" id="lastScore"></div>
+                <div class="command" id="lastCommand"></div>
+                <div class="timestamp" id="lastTime"></div>
+            </div>
+        </div>
+
+        <!-- 识别历史 -->
+        <div class="card full">
+            <h3>识别历史</h3>
+            <div style="overflow-x: auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>时间</th>
+                            <th>结果</th>
+                            <th>姓名</th>
+                            <th>相似度</th>
+                            <th>人脸数</th>
+                            <th>串口指令</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyBody">
+                        <tr><td colspan="6" style="text-align:center;color:#64748b;">暂无记录</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const SERVER = '';
+
+        async function fetchJSON(url) {
+            const resp = await fetch(SERVER + url);
+            return await resp.json();
+        }
+
+        function updateBadge(connected) {
+            const badge = document.getElementById('serverBadge');
+            if (connected) {
+                badge.className = 'status-badge online';
+                badge.textContent = '◉ 服务器运行中';
+            } else {
+                badge.className = 'status-badge offline';
+                badge.textContent = '◉ 无法连接';
+            }
+        }
+
+        function updateStatus(data) {
+            // 串口
+            const ser = data.serial || {};
+            const serialEl = document.getElementById('serialStatus');
+            const serialInfo = document.getElementById('serialInfo');
+            if (ser.connected) {
+                serialEl.textContent = '✅ 已连接';
+                serialEl.style.color = '#4ade80';
+                serialInfo.textContent = `${ser.port} @ ${ser.baudrate}bps`;
+            } else {
+                serialEl.textContent = '❌ 未连接';
+                serialEl.style.color = '#f87171';
+                serialInfo.textContent = '串口未连接或未指定';
+            }
+
+            // 人脸库
+            const db = data.face_db || {};
+            document.getElementById('personCount').textContent = db.person_count || 0;
+            const people = db.people || [];
+            if (people.length > 0) {
+                document.getElementById('personList').textContent =
+                    people.map(p => `${p[0]}(${p[1]})`).join('、');
+            } else {
+                document.getElementById('personList').textContent = '暂无注册人员';
+            }
+        }
+
+        function updateHistory(records) {
+            const tbody = document.getElementById('historyBody');
+            if (!records || records.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b;">暂无记录</td></tr>';
+                return;
+            }
+
+            // 更新最新一条到顶部
+            const last = records[0];
+            updateLastResult(last);
+
+            tbody.innerHTML = records.map(r => {
+                let tagClass = 'noface';
+                let tagText = '无人脸';
+                if (r.face_count > 0) {
+                    if (r.name && r.name !== 'Unknown') {
+                        tagClass = 'ok';
+                        tagText = '识别成功';
+                    } else {
+                        tagClass = 'unknown';
+                        tagText = '未识别';
+                    }
+                }
+                return `<tr>
+                    <td style="font-size:13px;color:#94a3b8;">${r.timestamp || '—'}</td>
+                    <td><span class="tag ${tagClass}">${tagText}</span></td>
+                    <td style="font-weight:600;">${r.name || '—'}</td>
+                    <td>${r.score ? (r.score * 100).toFixed(1) + '%' : '—'}</td>
+                    <td>${r.face_count ?? '—'}</td>
+                    <td class="text-mono">${r.command || '—'}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        function updateLastResult(r) {
+            const nameEl = document.getElementById('lastResult').querySelector('.name');
+            const scoreEl = document.getElementById('lastScore');
+            const cmdEl = document.getElementById('lastCommand');
+            const timeEl = document.getElementById('lastTime');
+
+            if (r.face_count === 0) {
+                nameEl.textContent = '👤 无人脸';
+                nameEl.className = 'name empty';
+                scoreEl.textContent = '';
+                cmdEl.textContent = 'NOFACE::0.00';
+                timeEl.textContent = r.timestamp || '';
+                return;
+            }
+
+            if (r.name && r.name !== 'Unknown') {
+                nameEl.textContent = `✅ ${r.name}`;
+                nameEl.className = 'name known';
+                scoreEl.textContent = `相似度: ${(r.score * 100).toFixed(1)}%`;
+            } else {
+                nameEl.textContent = '❌ Unknown';
+                nameEl.className = 'name unknown';
+                scoreEl.textContent = `最高相似度: ${(r.score * 100).toFixed(1)}%`;
+            }
+            cmdEl.textContent = r.command || '—';
+            timeEl.textContent = r.timestamp || '';
+        }
+
+        async function refresh() {
+            try {
+                const [status, history] = await Promise.all([
+                    fetchJSON('/api/status'),
+                    fetchJSON('/api/history?limit=20')
+                ]);
+                updateBadge(true);
+                updateStatus(status);
+                updateHistory(history);
+            } catch (e) {
+                updateBadge(false);
+            }
+        }
+
+        // 首次加载 + 每隔 2 秒刷新
+        refresh();
+        setInterval(refresh, 2000);
+    </script>
+</body>
+</html>
